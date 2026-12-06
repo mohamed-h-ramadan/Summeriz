@@ -1,0 +1,11 @@
+{
+  "vocab_size": 16000,
+  "emb_dim": 256,
+  "hidden_dim": 512,
+  "attn_dim": 256,
+  "num_layers": 2,
+  "dropout": 0.3,
+  "pad_id": 0,
+  "bos_id": 2,
+  "eos_id": 3
+}

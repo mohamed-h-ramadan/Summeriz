@@ -1,0 +1,60 @@
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Environment & secrets
+.env
+.env.*
+.env.local
+.env.*.local
+!.env.example
+kaggle.json
+.kaggle/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Large model checkpoints & archive bundles (exceed GitHub 100 MB limit)
+*.pt
+*.pt.part
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+*.h5
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+outputs/checkpoints/
+outputs/models/
+
+# Local datasets & copyrighted/bulk test predictions (keep live_inference_test.json tracked)
+data/
+datasets/
+outputs/predictions/*_predictions.json
+
+# Static site build artifacts
+_site/
+
+# OS, IDE & local agent files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.kilo/
+*.log

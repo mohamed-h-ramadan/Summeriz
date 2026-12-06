@@ -1,0 +1,36 @@
+{
+  "seed": 42,
+  "en_train_cap": 40000,
+  "vocab_size": 16000,
+  "special_tokens": {
+    "PAD": 0,
+    "UNK": 1,
+    "BOS": 2,
+    "EOS": 3
+  },
+  "language_tokens": {
+    "english": "<SUM_EN>",
+    "arabic": "<SUM_AR>",
+    "egyptian": "<SUM_EG>"
+  },
+  "normalization": "NFC + HTML unescape/strip + zero-width removal (no aggressive Arabic char folding)",
+  "seq_limits": {
+    "english": {
+      "max_src_len": 400,
+      "max_tgt_len": 64
+    },
+    "arabic": {
+      "max_src_len": 400,
+      "max_tgt_len": 64
+    },
+    "egyptian": {
+      "max_src_len": 128,
+      "max_tgt_len": 48
+    }
+  },
+  "tokenizers": {
+    "english": "outputs/tokenizers/en_spm.model",
+    "arabic": "outputs/tokenizers/ar_spm.model",
+    "egyptian": "outputs/tokenizers/ar_spm.model"
+  }
+}

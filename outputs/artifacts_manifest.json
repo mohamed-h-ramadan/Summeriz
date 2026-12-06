@@ -1,0 +1,273 @@
+{
+  "project": "Multilingual Abstractive Text Summarization (English, Arabic MSA, Egyptian Arabic)",
+  "created_at": "2026-11-29T17:31:52",
+  "models_included": [
+    "BiLSTM Baseline (English, Arabic, Egyptian)",
+    "BiLSTM + Bahdanau Attention (English, Arabic, Egyptian)",
+    "mT5_multilingual_XLSum (Pretrained Benchmark Evaluation)"
+  ],
+  "files": [
+    {
+      "path": "outputs/requirements_inference.txt",
+      "size_bytes": 84,
+      "size_mb": 0.0
+    },
+    {
+      "path": "outputs/configs/model_config.json",
+      "size_bytes": 165,
+      "size_mb": 0.0
+    },
+    {
+      "path": "outputs/configs/preprocessing_config.json",
+      "size_bytes": 775,
+      "size_mb": 0.001
+    },
+    {
+      "path": "outputs/configs/training_config.json",
+      "size_bytes": 497,
+      "size_mb": 0.0
+    },
+    {
+      "path": "outputs/metrics/attention_samples.json",
+      "size_bytes": 84260,
+      "size_mb": 0.08
+    },
+    {
+      "path": "outputs/metrics/dataset_stats.json",
+      "size_bytes": 766,
+      "size_mb": 0.001
+    },
+    {
+      "path": "outputs/metrics/evaluation_results.csv",
+      "size_bytes": 857,
+      "size_mb": 0.001
+    },
+    {
+      "path": "outputs/metrics/evaluation_results.json",
+      "size_bytes": 2879,
+      "size_mb": 0.003
+    },
+    {
+      "path": "outputs/logs/training_history.json",
+      "size_bytes": 7908,
+      "size_mb": 0.008
+    },
+    {
+      "path": "outputs/source/model_architecture.py",
+      "size_bytes": 8973,
+      "size_mb": 0.009
+    },
+    {
+      "path": "outputs/source/__pycache__/model_architecture.cpython-313.pyc",
+      "size_bytes": 11713,
+      "size_mb": 0.011
+    },
+    {
+      "path": "outputs/tokenizers/ar_spm.model",
+      "size_bytes": 327541,
+      "size_mb": 0.312
+    },
+    {
+      "path": "outputs/tokenizers/ar_spm.vocab",
+      "size_bytes": 300228,
+      "size_mb": 0.286
+    },
+    {
+      "path": "outputs/tokenizers/en_spm.model",
+      "size_bytes": 267853,
+      "size_mb": 0.255
+    },
+    {
+      "path": "outputs/tokenizers/en_spm.vocab",
+      "size_bytes": 240558,
+      "size_mb": 0.229
+    },
+    {
+      "path": "outputs/figures/fig_01_samples_per_language.png",
+      "size_bytes": 134670,
+      "size_mb": 0.128
+    },
+    {
+      "path": "outputs/figures/fig_02_input_length_distributions.png",
+      "size_bytes": 157031,
+      "size_mb": 0.15
+    },
+    {
+      "path": "outputs/figures/fig_03_summary_length_distributions.png",
+      "size_bytes": 210421,
+      "size_mb": 0.201
+    },
+    {
+      "path": "outputs/figures/fig_04_input_vs_summary_lengths.png",
+      "size_bytes": 482137,
+      "size_mb": 0.46
+    },
+    {
+      "path": "outputs/figures/fig_05_training_loss.png",
+      "size_bytes": 293254,
+      "size_mb": 0.28
+    },
+    {
+      "path": "outputs/figures/fig_06_validation_loss.png",
+      "size_bytes": 265303,
+      "size_mb": 0.253
+    },
+    {
+      "path": "outputs/figures/fig_07_learning_rate.png",
+      "size_bytes": 159383,
+      "size_mb": 0.152
+    },
+    {
+      "path": "outputs/figures/fig_08_rouge1_comparison.png",
+      "size_bytes": 130709,
+      "size_mb": 0.125
+    },
+    {
+      "path": "outputs/figures/fig_09_rouge2_comparison.png",
+      "size_bytes": 121382,
+      "size_mb": 0.116
+    },
+    {
+      "path": "outputs/figures/fig_10_rougeL_comparison.png",
+      "size_bytes": 124956,
+      "size_mb": 0.119
+    },
+    {
+      "path": "outputs/figures/fig_11_bertscore_comparison.png",
+      "size_bytes": 145957,
+      "size_mb": 0.139
+    },
+    {
+      "path": "outputs/figures/fig_12_language_level_comparison.png",
+      "size_bytes": 121672,
+      "size_mb": 0.116
+    },
+    {
+      "path": "outputs/figures/fig_13_compression_ratio.png",
+      "size_bytes": 161555,
+      "size_mb": 0.154
+    },
+    {
+      "path": "outputs/figures/fig_14_bahdanau_attention_heatmap.png",
+      "size_bytes": 217207,
+      "size_mb": 0.207
+    },
+    {
+      "path": "outputs/figures/fig_15_qualitative_predictions.png",
+      "size_bytes": 358516,
+      "size_mb": 0.342
+    },
+    {
+      "path": "outputs/figures/fig_16_success_vs_failure.png",
+      "size_bytes": 298214,
+      "size_mb": 0.284
+    },
+    {
+      "path": "outputs/figures/fig_17_inference_time.png",
+      "size_bytes": 156326,
+      "size_mb": 0.149
+    },
+    {
+      "path": "outputs/figures/fig_18_model_size.png",
+      "size_bytes": 136671,
+      "size_mb": 0.13
+    },
+    {
+      "path": "outputs/checkpoints/arabic_attention_last.pt",
+      "size_bytes": 214216774,
+      "size_mb": 204.293
+    },
+    {
+      "path": "outputs/checkpoints/arabic_baseline_last.pt",
+      "size_bytes": 138717077,
+      "size_mb": 132.291
+    },
+    {
+      "path": "outputs/checkpoints/egyptian_attention_last.pt",
+      "size_bytes": 214216876,
+      "size_mb": 204.293
+    },
+    {
+      "path": "outputs/checkpoints/egyptian_baseline_last.pt",
+      "size_bytes": 138717173,
+      "size_mb": 132.291
+    },
+    {
+      "path": "outputs/checkpoints/english_attention_last.pt",
+      "size_bytes": 214216857,
+      "size_mb": 204.293
+    },
+    {
+      "path": "outputs/checkpoints/english_baseline_last.pt",
+      "size_bytes": 138717093,
+      "size_mb": 132.291
+    },
+    {
+      "path": "outputs/models/arabic/attention_best.pt",
+      "size_bytes": 214216641,
+      "size_mb": 204.293
+    },
+    {
+      "path": "outputs/models/arabic/attention_v2_best.pt",
+      "size_bytes": 214216698,
+      "size_mb": 204.293
+    },
+    {
+      "path": "outputs/models/arabic/baseline_best.pt",
+      "size_bytes": 138716965,
+      "size_mb": 132.291
+    },
+    {
+      "path": "outputs/models/egyptian/attention_best.pt",
+      "size_bytes": 214216641,
+      "size_mb": 204.293
+    },
+    {
+      "path": "outputs/models/egyptian/baseline_best.pt",
+      "size_bytes": 138716965,
+      "size_mb": 132.291
+    },
+    {
+      "path": "outputs/models/english/attention_best.pt",
+      "size_bytes": 214216641,
+      "size_mb": 204.293
+    },
+    {
+      "path": "outputs/models/english/baseline_best.pt",
+      "size_bytes": 138716965,
+      "size_mb": 132.291
+    },
+    {
+      "path": "outputs/predictions/arabic_predictions.json",
+      "size_bytes": 1466782,
+      "size_mb": 1.399
+    },
+    {
+      "path": "outputs/predictions/egyptian_predictions.json",
+      "size_bytes": 405388,
+      "size_mb": 0.387
+    },
+    {
+      "path": "outputs/predictions/english_predictions.json",
+      "size_bytes": 884476,
+      "size_mb": 0.844
+    },
+    {
+      "path": "outputs/predictions/live_inference_test.json",
+      "size_bytes": 2594,
+      "size_mb": 0.002
+    }
+  ],
+  "summary": {
+    "total_files": 50,
+    "total_size_mb": 2231.13,
+    "counts": {
+      "models": 7,
+      "figures": 18,
+      "metrics": 4,
+      "predictions": 4,
+      "tokenizers": 4,
+      "other": 13
+    }
+  }
+}

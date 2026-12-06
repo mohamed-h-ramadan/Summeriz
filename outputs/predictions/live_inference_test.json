@@ -1,0 +1,26 @@
+{
+  "english": {
+    "checkpoint": "outputs/models/english/attention_best.pt",
+    "input": "Renewable energy investment reached a record high this year as governments and private companies accelerated the shift away from fossil fuels. Solar and wind projects accounted for more than seventy percent of newly added electricity capacity worldwide, driven by falling battery storage costs and stricter carbon emission targets across Europe and Asia.",
+    "greedy_summary": "The Scottish government has announced it will invest its first to to the the the the the the.",
+    "greedy_ms": 35.03,
+    "anti_repetition_summary": "The Scottish government has announced it will invest its first to the in a new of.",
+    "anti_repetition_ms": 39.78
+  },
+  "arabic": {
+    "checkpoint": "outputs/models/arabic/attention_best.pt",
+    "input": "أعلنت وزارة النقل اليوم عن خطة شاملة لتطوير شبكة السكك الحديدية وربط المدن الجديدة بخطوط قطارات كهربائية سريعة خلال السنوات الثلاث المقبلة. وتهدف الخطة إلى تقليل زمن الرحلات اليومية للمواطنين وخفض الانبعاثات الكربونية، بالإضافة إلى دعم حركة نقل البضائع بين الموانئ والمناطق الصناعية الكبرى.",
+    "greedy_summary": "قال الرئيس الفرنسي فرانسوا هولاند إن إن في في في في في في في في في في في.",
+    "greedy_ms": 34.13,
+    "anti_repetition_summary": "قال الرئيس الفرنسي فرانسوا هولاند إن، في من أن على \"م\"\"\"، وذلك بعد أيام قليلة من",
+    "anti_repetition_ms": 47.55
+  },
+  "egyptian": {
+    "checkpoint": "outputs/models/egyptian/attention_best.pt",
+    "input": "ناس كتير دلوقتي بقت بتعتمد على الشغل الأونلاين من البيت عشان يوفروا وقت المواصلات ومصاريف التنقل اليومية، خصوصًا مع الزحمة اللي بقت موجودة طول اليوم. الموضوع ده ساعد شباب كتير يلاقوا فرص شغل مع شركات بره مصر ويحسنوا دخلهم بشكل ملحوظ.",
+    "greedy_summary": "مصر بت بت في في في في مصر،،،،،،،،،،،،، وده بي بي",
+    "greedy_ms": 41.38,
+    "anti_repetition_summary": "مصر بت في على الشباب بيخلقوا من، عشان يساهموا عن طريق.",
+    "anti_repetition_ms": 38.08
+  }
+}

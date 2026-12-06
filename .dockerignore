@@ -1,0 +1,62 @@
+# Git & version control
+.git/
+.gitignore
+.github/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Environment & secrets
+.env
+.env.*
+kaggle.json
+.kaggle/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Large model checkpoints, archives & non-runtime outputs
+*.pt
+*.pt.part
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+*.h5
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+outputs/checkpoints/
+outputs/models/
+outputs/predictions/
+outputs/figures/
+
+# Local datasets
+data/
+datasets/
+
+# Static site builds, tests, OS, IDE & local agent files
+_site/
+tests/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.kilo/
+*.log
