@@ -46,6 +46,7 @@ outputs/models/
 # Local datasets & copyrighted/bulk test predictions (keep live_inference_test.json tracked)
 data/
 datasets/
+kaggle_outputs/
 outputs/predictions/*_predictions.json
 
 # Static site build artifacts

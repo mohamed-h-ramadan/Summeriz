@@ -50,6 +50,7 @@ outputs/figures/
 # Local datasets
 data/
 datasets/
+kaggle_outputs/
 
 # Static site builds, tests, OS, IDE & local agent files
 _site/
