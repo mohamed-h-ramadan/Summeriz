@@ -1,210 +1,218 @@
-"""Summarization inference service preserving notebook preprocessing and decoding behavior."""
+"""Summarization and tokenization service powered by the winning mBART-large-50 checkpoint."""
 
 from __future__ import annotations
 
 import time
-from typing import List, Optional, Tuple
+from typing import List
 
 import torch
 
-from backend.app.core.exceptions import InferenceExecutionError, InputValidationError
-from backend.app.core.logging import logger
-from backend.app.schemas.request import SummarizeRequest
-from backend.app.schemas.response import SummarizeResponse
-from backend.app.services.model_loader import LoadedModelBundle, ModelManager, get_model_manager
-from backend.app.utils.text_processing import normalize_text
+from backend.app.core.config import LANGUAGE_META, MODEL_DISPLAY_NAME, get_settings
+from backend.app.core.exceptions import InputTooLongError, SummerizError
+from backend.app.schemas.request import SummarizeRequest, TokenizeRequest
+from backend.app.schemas.response import SummarizeResponse, TokenizeResponse
+from backend.app.services.model_loader import ModelManager
+from backend.app.utils.text_processing import clean_text, detect_language
+
+
+def compute_compression_ratio(input_tokens: int, summary_tokens: int) -> float:
+    """Return percentage token reduction: (1 - summary_tokens / input_tokens) * 100."""
+    if input_tokens <= 0:
+        return 0.0
+    ratio = (1.0 - (summary_tokens / input_tokens)) * 100.0
+    return round(max(0.0, min(100.0, ratio)), 2)
 
 
 class SummarizationService:
-    """Executes preprocessing, token length checks, and Seq2Seq greedy/anti-repetition decoding."""
+    """Executes validated, non-truncating abstractive summarization."""
 
-    def __init__(self, model_manager: Optional[ModelManager] = None) -> None:
-        self.model_manager = model_manager or get_model_manager()
+    def __init__(self, model_manager: ModelManager) -> None:
+        self.model_manager = model_manager
+        self.settings = model_manager.settings
 
-    def summarize(self, request: SummarizeRequest) -> SummarizeResponse:
-        """Generate an abstractive summary for the validated request."""
-        cleaned_text = normalize_text(request.text)
-        if not cleaned_text:
-            raise InputValidationError(
-                "Input text contains no valid readable characters after HTML/whitespace normalization."
-            )
+    def tokenize(self, payload: TokenizeRequest) -> TokenizeResponse:
+        text = payload.text or ""
+        detected = detect_language(text) if text.strip() else "english"
+        resolved = detected if payload.language == "auto" else payload.language
+        cleaned = clean_text(text, resolved)
+        token_count, source = self.model_manager.count_tokens(cleaned, resolved)
 
-        bundle = self.model_manager.get_model(request.language, request.variant)
-        tokenizer = self.model_manager.get_tokenizer(request.language)
-        _, lang_token_id = self.model_manager.get_language_token_info(request.language)
-        specials = self.model_manager.get_special_tokens()
-
-        pad_id = specials["PAD"]
-        unk_id = specials["UNK"]
-        bos_id = specials["BOS"]
-        eos_id = specials["EOS"]
-
-        src_ids, truncated, warning = self._encode_source(
-            cleaned_text=cleaned_text,
-            tokenizer=tokenizer,
-            lang_token_id=lang_token_id,
-            eos_id=eos_id,
-            max_src_len=bundle.max_src_len,
-            language=request.language,
-            allow_truncation=request.allow_truncation,
+        return TokenizeResponse(
+            token_count=token_count,
+            word_count=len(cleaned.split()) if cleaned else 0,
+            char_count=len(text),
+            detected_language=detected,
+            max_input_tokens=self.settings.max_input_tokens,
+            max_chunked_input_tokens=self.settings.max_chunked_input_tokens,
+            exceeds_single_pass_limit=token_count > self.settings.max_input_tokens,
+            tokenizer_source=source,
         )
 
-        start_perf = time.perf_counter()
-        try:
-            generated_ids = self._decode_sequence(
-                bundle=bundle,
-                src_ids=src_ids,
-                pad_id=pad_id,
-                unk_id=unk_id,
-                bos_id=bos_id,
-                eos_id=eos_id,
-                lang_token_id=lang_token_id,
-                repetition_penalty=request.repetition_penalty,
-                no_repeat_bigram=request.no_repeat_bigram,
+    def _generate_one(
+        self,
+        model,
+        tokenizer,
+        prefixed_text: str,
+        mbart_lang: str,
+        max_new_tokens: int,
+        num_beams: int,
+        repetition_penalty: float,
+    ) -> str:
+        tokenizer.src_lang = mbart_lang
+        forced_bos = tokenizer.lang_code_to_id[mbart_lang]
+        encoded = tokenizer(
+            prefixed_text,
+            max_length=self.settings.max_input_tokens,
+            truncation=True,
+            return_tensors="pt",
+        ).to(self.model_manager.device)
+
+        with torch.inference_mode():
+            if self.model_manager.amp_dtype is not None and self.model_manager.device.type == "cuda":
+                with torch.amp.autocast("cuda", dtype=self.model_manager.amp_dtype):
+                    output_ids = model.generate(
+                        **encoded,
+                        forced_bos_token_id=forced_bos,
+                        max_new_tokens=max_new_tokens,
+                        num_beams=num_beams,
+                        no_repeat_ngram_size=self.settings.default_no_repeat_ngram_size,
+                        repetition_penalty=repetition_penalty,
+                        length_penalty=self.settings.default_length_penalty,
+                        early_stopping=True,
+                    )
+            else:
+                output_ids = model.generate(
+                    **encoded,
+                    forced_bos_token_id=forced_bos,
+                    max_new_tokens=max_new_tokens,
+                    num_beams=num_beams,
+                    no_repeat_ngram_size=self.settings.default_no_repeat_ngram_size,
+                    repetition_penalty=repetition_penalty,
+                    length_penalty=self.settings.default_length_penalty,
+                    early_stopping=True,
+                )
+
+        return tokenizer.decode(output_ids[0], skip_special_tokens=True).strip()
+
+    def summarize(self, payload: SummarizeRequest) -> SummarizeResponse:
+        t0 = time.perf_counter()
+
+        detected = detect_language(payload.text)
+        resolved_lang = detected if payload.language == "auto" else payload.language
+        meta = LANGUAGE_META[resolved_lang]
+        cleaned = clean_text(payload.text, resolved_lang)
+
+        if not cleaned:
+            raise SummerizError(
+                message="Input text became empty after cleaning invisible characters.",
+                code="EMPTY_AFTER_CLEANING",
+                status_code=422,
             )
-            summary_text = tokenizer.decode_ids(generated_ids).strip()
-        except Exception as exc:
-            raise InferenceExecutionError(
-                "Model inference failed while generating the summary.",
-                details={"language": request.language, "variant": request.variant},
-            ) from exc
 
-        elapsed_ms = round((time.perf_counter() - start_perf) * 1000.0, 2)
+        model, tokenizer = self.model_manager.get_model_and_tokenizer()
 
-        # Privacy-safe operational log (never logs user input text or generated summary)
-        logger.info(
-            "Summarization completed | lang=%s variant=%s in_tokens=%d out_tokens=%d truncated=%s time_ms=%.2f",
-            request.language,
-            request.variant,
-            len(src_ids),
-            len(generated_ids),
-            truncated,
-            elapsed_ms,
-        )
+        # Exact token counting using the winning checkpoint's tokenizer
+        tokenizer.src_lang = meta["mbart_lang"]
+        raw_token_ids: List[int] = tokenizer.encode(cleaned, add_special_tokens=False)
+        input_tokens = len(tokenizer.encode(meta["prefix"] + cleaned, add_special_tokens=True))
+
+        max_single = self.settings.max_input_tokens
+        max_chunked = self.settings.max_chunked_input_tokens
+
+        # Never silently truncate user input
+        if input_tokens > max_single and not payload.use_chunking:
+            raise InputTooLongError(
+                message=(
+                    f"Input length ({input_tokens} tokens) exceeds the model's single-pass limit "
+                    f"({max_single} tokens). Shorten the text or enable long-text chunking "
+                    f"(supported up to {max_chunked} tokens)."
+                ),
+                details={
+                    "input_tokens": input_tokens,
+                    "max_input_tokens": max_single,
+                    "max_chunked_input_tokens": max_chunked,
+                },
+            )
+
+        if input_tokens > max_chunked:
+            raise InputTooLongError(
+                message=(
+                    f"Input length ({input_tokens} tokens) exceeds the maximum supported chunked limit "
+                    f"({max_chunked} tokens). Please shorten the document."
+                ),
+                details={
+                    "input_tokens": input_tokens,
+                    "max_chunked_input_tokens": max_chunked,
+                },
+            )
+
+        warning = None
+        if input_tokens <= max_single:
+            summary = self._generate_one(
+                model=model,
+                tokenizer=tokenizer,
+                prefixed_text=meta["prefix"] + cleaned,
+                mbart_lang=meta["mbart_lang"],
+                max_new_tokens=payload.max_summary_tokens,
+                num_beams=payload.num_beams,
+                repetition_penalty=payload.repetition_penalty,
+            )
+            chunks_used = 1
+        else:
+            # Verified 2-stage overlapping hierarchical chunking
+            chunk_size = self.settings.chunk_size_tokens
+            overlap = self.settings.chunk_overlap_tokens
+            step = max(1, chunk_size - overlap)
+            chunk_summaries: List[str] = []
+            for start in range(0, len(raw_token_ids), step):
+                chunk_text = tokenizer.decode(
+                    raw_token_ids[start : start + chunk_size],
+                    skip_special_tokens=True,
+                )
+                chunk_summaries.append(
+                    self._generate_one(
+                        model=model,
+                        tokenizer=tokenizer,
+                        prefixed_text=meta["prefix"] + chunk_text,
+                        mbart_lang=meta["mbart_lang"],
+                        max_new_tokens=min(72, payload.max_summary_tokens),
+                        num_beams=payload.num_beams,
+                        repetition_penalty=payload.repetition_penalty,
+                    )
+                )
+                if start + chunk_size >= len(raw_token_ids):
+                    break
+
+            chunks_used = len(chunk_summaries)
+            summary = self._generate_one(
+                model=model,
+                tokenizer=tokenizer,
+                prefixed_text=meta["prefix"] + " ".join(chunk_summaries),
+                mbart_lang=meta["mbart_lang"],
+                max_new_tokens=payload.max_summary_tokens,
+                num_beams=payload.num_beams,
+                repetition_penalty=payload.repetition_penalty,
+            )
+            warning = (
+                f"Long input ({input_tokens} tokens) was processed using 2-stage overlapping "
+                f"hierarchical summarization across {chunks_used} chunks."
+            )
+
+        summary_tokens = len(tokenizer.encode(summary, add_special_tokens=False))
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
         return SummarizeResponse(
             success=True,
-            language=request.language,
-            original_text=request.text,
-            summary=summary_text,
+            summary=summary,
+            language=resolved_lang,
+            detected_language=detected,
+            input_tokens=input_tokens,
+            summary_tokens=summary_tokens,
+            max_input_tokens=max_single,
+            max_summary_tokens=payload.max_summary_tokens,
+            compression_ratio=compute_compression_ratio(input_tokens, summary_tokens),
+            chunks_used=chunks_used,
             processing_time_ms=elapsed_ms,
-            model=bundle.label,
-            variant=bundle.variant,
-            input_tokens=len(src_ids),
-            summary_tokens=len(generated_ids),
-            max_src_len=bundle.max_src_len,
-            truncated=truncated,
+            model=MODEL_DISPLAY_NAME,
             warning=warning,
         )
-
-    @staticmethod
-    def _encode_source(
-        cleaned_text: str,
-        tokenizer,
-        lang_token_id: int,
-        eos_id: int,
-        max_src_len: int,
-        language: str,
-        allow_truncation: bool,
-    ) -> Tuple[List[int], bool, Optional[str]]:
-        """Encode source sequence as [<SUM_LANG>] + pieces + [<EOS>] without silent truncation."""
-        content_ids: List[int] = list(tokenizer.encode_as_ids(cleaned_text))
-        if not content_ids:
-            raise InputValidationError(
-                "Input text could not be tokenized into valid subword tokens."
-            )
-
-        raw_total_len = len(content_ids) + 2  # +1 for <SUM_LANG>, +1 for <EOS>
-        max_content_len = max_src_len - 2
-
-        if raw_total_len > max_src_len:
-            if not allow_truncation:
-                raise InputValidationError(
-                    f"Input text is {raw_total_len} tokens long, which exceeds the {language.capitalize()} "
-                    f"model limit of {max_src_len} tokens. Please shorten your text or enable explicit "
-                    f"truncation.",
-                    code="INPUT_TOO_LONG",
-                    details={
-                        "language": language,
-                        "input_tokens": raw_total_len,
-                        "max_src_len": max_src_len,
-                    },
-                )
-            content_ids = content_ids[:max_content_len]
-            warning = (
-                f"Input length ({raw_total_len} tokens) exceeded the {language.capitalize()} model "
-                f"capacity and was explicitly truncated to {max_src_len} tokens."
-            )
-            return [lang_token_id, *content_ids, eos_id], True, warning
-
-        return [lang_token_id, *content_ids, eos_id], False, None
-
-    def _decode_sequence(
-        self,
-        bundle: LoadedModelBundle,
-        src_ids: List[int],
-        pad_id: int,
-        unk_id: int,
-        bos_id: int,
-        eos_id: int,
-        lang_token_id: int,
-        repetition_penalty: float,
-        no_repeat_bigram: bool,
-    ) -> List[int]:
-        """Run greedy decoding with configurable repetition penalty and bigram blocking."""
-        device = self.model_manager.device
-        model = bundle.model
-        model.eval()
-
-        with torch.inference_mode():
-            src_tensor = torch.tensor([src_ids], dtype=torch.long, device=device)
-            src_lens = torch.tensor([len(src_ids)], dtype=torch.long, device="cpu")
-            src_mask = src_tensor != pad_id
-
-            enc_outputs, hidden = model.encoder(src_tensor, src_lens)
-            input_tok = torch.tensor([bos_id], dtype=torch.long, device=device)
-
-            generated_ids: List[int] = []
-            seen_tokens: set[int] = set()
-            # Map token_a -> set of token_b that immediately followed token_a
-            bigram_continuations: dict[int, set[int]] = {}
-
-            for _ in range(bundle.max_tgt_len):
-                logits, hidden, _ = model.decoder.forward_step(
-                    input_tok, hidden, enc_outputs, src_mask
-                )
-                scores = logits[0].clone()
-
-                # Block non-printable control tokens during generation
-                scores[pad_id] = -1e9
-                scores[unk_id] = -1e9
-                scores[bos_id] = -1e9
-                scores[lang_token_id] = -1e9
-
-                if repetition_penalty > 1.0 and seen_tokens:
-                    for tok_id in seen_tokens:
-                        if scores[tok_id] > 0:
-                            scores[tok_id] = scores[tok_id] / repetition_penalty
-                        else:
-                            scores[tok_id] = scores[tok_id] * repetition_penalty
-
-                if no_repeat_bigram and generated_ids:
-                    prev_tok = generated_ids[-1]
-                    banned_next = bigram_continuations.get(prev_tok)
-                    if banned_next:
-                        for banned_id in banned_next:
-                            scores[banned_id] = -1e9
-
-                next_tok = int(scores.argmax(dim=-1).item())
-                if next_tok == eos_id:
-                    break
-
-                if generated_ids:
-                    prev_tok = generated_ids[-1]
-                    bigram_continuations.setdefault(prev_tok, set()).add(next_tok)
-
-                generated_ids.append(next_tok)
-                seen_tokens.add(next_tok)
-                input_tok = torch.tensor([next_tok], dtype=torch.long, device=device)
-
-            return generated_ids

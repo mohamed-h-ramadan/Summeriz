@@ -1,0 +1,47 @@
+{
+  "hardware": {
+    "platform": "Google Colab",
+    "gpu": "NVIDIA L4",
+    "vram_gb": 22.03,
+    "precision": "BF16 (native)",
+    "system_ram_gb": 52.96
+  },
+  "experiments": [
+    {
+      "exp_id": "exp1_l4_baseline_12k_lr3e5",
+      "train_samples": 11949,
+      "lr": 3e-5,
+      "dropout": 0.10,
+      "weight_decay": 0.02,
+      "label_smoothing": 0.05,
+      "best_epoch": 3,
+      "mean_val_loss": 2.0509,
+      "true_gap": 0.4388,
+      "en_RL": 23.78,
+      "msa_RL": 23.70,
+      "eg_RL": 37.02,
+      "mean_RL": 28.17
+    },
+    {
+      "exp_id": "exp2_l4_scaled_22k_lr25e5_d015",
+      "winner": true,
+      "train_samples": 21898,
+      "lr": 2.5e-5,
+      "dropout": 0.15,
+      "weight_decay": 0.03,
+      "label_smoothing": 0.05,
+      "best_epoch": 3,
+      "mean_val_loss": 1.9915,
+      "true_gap": 0.5002,
+      "en_RL": 25.36,
+      "msa_RL": 25.64,
+      "eg_RL": 34.93,
+      "mean_RL": 28.64
+    }
+  ],
+  "independent_test_results": {
+    "english": { "samples": 300, "rouge1": 34.02, "rouge2": 12.45, "rougeL": 26.95, "rep_3gram_pct": 0.0, "novel_words_pct": 16.7, "comp_ratio": 0.059 },
+    "msa": { "samples": 300, "rouge1": 27.27, "rouge2": 11.73, "rougeL": 23.54, "rep_3gram_pct": 0.0, "novel_words_pct": 24.1, "comp_ratio": 0.064 },
+    "egyptian": { "samples": 370, "rouge1": 35.11, "rouge2": 15.46, "rougeL": 31.28, "rep_3gram_pct": 0.0, "novel_words_pct": 20.8, "comp_ratio": 0.417 }
+  }
+}

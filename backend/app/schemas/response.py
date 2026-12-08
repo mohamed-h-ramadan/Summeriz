@@ -1,4 +1,4 @@
-"""Response schemas for Summeriz API."""
+"""Response schemas for Summeriz 2.0 API."""
 
 from __future__ import annotations
 
@@ -7,21 +7,48 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
+class ApiRootResponse(BaseModel):
+    """Response payload for GET /."""
+
+    name: str
+    version: str
+    status: str
+    model: str
+    docs_url: str
+    health_url: str
+    model_info_url: str
+    summarize_url: str
+
+
 class SummarizeResponse(BaseModel):
     """Response payload for POST /api/summarize."""
 
     success: bool = Field(default=True)
-    language: str = Field(..., description="Selected language identifier.")
-    original_text: str = Field(..., description="Original submitted input text.")
     summary: str = Field(..., description="Generated abstractive summary.")
-    processing_time_ms: float = Field(..., description="End-to-end model inference duration in milliseconds.")
-    model: str = Field(..., description="Human-readable name of the executed model architecture.")
-    variant: str = Field(..., description="Checkpoint variant identifier used for generation.")
-    input_tokens: int = Field(..., description="Tokenized source length (including language control token).")
-    summary_tokens: int = Field(..., description="Number of generated subword tokens.")
-    max_src_len: int = Field(..., description="Maximum source token capacity for this model.")
-    truncated: bool = Field(default=False, description="True only when allow_truncation=True truncated long input.")
-    warning: Optional[str] = Field(default=None, description="Optional user-facing notice (e.g., explicit truncation).")
+    language: str = Field(..., description="Resolved language used for generation ('english', 'msa', or 'egyptian').")
+    detected_language: str = Field(..., description="Auto-detected language/dialect of the input text.")
+    input_tokens: int = Field(..., description="Exact input token count from the mBART-50 tokenizer.")
+    summary_tokens: int = Field(..., description="Exact generated summary token count.")
+    max_input_tokens: int = Field(..., description="Model single-pass maximum input token limit (512).")
+    max_summary_tokens: int = Field(..., description="Configured maximum summary generation tokens (96).")
+    compression_ratio: float = Field(..., description="Token reduction percentage: (1 - summary_tokens/input_tokens) * 100.")
+    chunks_used: int = Field(default=1, description="Number of encoder chunks processed (1 for single-pass).")
+    processing_time_ms: float = Field(..., description="Inference latency in milliseconds.")
+    model: str = Field(..., description="Winning Seq2Seq model identifier.")
+    warning: Optional[str] = Field(default=None, description="Optional notice (e.g., when chunking was applied).")
+
+
+class TokenizeResponse(BaseModel):
+    """Response payload for POST /api/tokenize."""
+
+    token_count: int
+    word_count: int
+    char_count: int
+    detected_language: str
+    max_input_tokens: int
+    max_chunked_input_tokens: int
+    exceeds_single_pass_limit: bool
+    tokenizer_source: str
 
 
 class DeviceInfo(BaseModel):
@@ -31,63 +58,47 @@ class DeviceInfo(BaseModel):
     active_device: str
     cuda_available: bool
     device_name: str
-    fallback_reason: Optional[str] = None
-
-
-class ModelLoadingStatus(BaseModel):
-    """Summary of checkpoint and tokenizer readiness."""
-
-    ready: bool
-    tokenizers_loaded: List[str]
-    cached_models: List[str]
-    max_cached_models: int
-    available_checkpoints: Dict[str, List[str]]
-    missing_primary_checkpoints: List[str]
+    precision: str
 
 
 class HealthResponse(BaseModel):
-    """Response payload for GET /api/health."""
+    """Response payload for GET /health and GET /api/health."""
 
     status: str
     app_name: str
     version: str
-    available_languages: List[str]
-    model_loading_status: ModelLoadingStatus
+    model_loaded: bool
+    tokenizer_loaded: bool
+    winning_model: str
+    supported_languages: List[str]
     device: DeviceInfo
+    detail: Optional[str] = None
 
 
-class LanguageModelInfo(BaseModel):
-    """Per-language model and sequence configuration."""
+class LanguageInfo(BaseModel):
+    """Language capability descriptor."""
 
     id: str
     name: str
     native_name: str
     direction: str
-    language_token: str
-    max_src_len: int
-    max_tgt_len: int
-    default_variant: str
-    available_variants: List[str]
+    iso_code: str
+    prefix: str
 
 
-class VariantDetail(BaseModel):
-    """Metadata describing a model variant."""
+class ModelInfoResponse(BaseModel):
+    """Response payload for GET /api/model-info."""
 
-    id: str
-    label: str
-    use_attention: bool
-    is_default: bool
-    description: str
-
-
-class ModelsResponse(BaseModel):
-    """Response payload for GET /api/models."""
-
-    available_languages: List[LanguageModelInfo]
-    model_architecture: str
-    architecture_config: Dict[str, Any]
-    available_variants: List[VariantDetail]
-    default_model: str
-    default_variant: str
-    default_inference_settings: Dict[str, Any]
-    benchmark_note: str
+    model_name: str
+    architecture: str
+    winning_experiment: str
+    model_loaded: bool
+    tokenizer_loaded: bool
+    supported_languages: List[LanguageInfo]
+    max_input_tokens: int
+    max_summary_tokens: int
+    max_chunked_input_tokens: int
+    training_sequence_lengths: Dict[str, int]
+    generation_config: Dict[str, Any]
+    evaluation_summary: Dict[str, Any]
+    limitations: List[str]

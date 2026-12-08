@@ -10,6 +10,7 @@ ENV/
 .env.local
 .env.*.local
 !.env.example
+.hf_cache/
 kaggle.json
 .kaggle/
 
@@ -42,6 +43,9 @@ htmlcov/
 *.7z
 outputs/checkpoints/
 outputs/models/
+artifacts/best_model/
+frontend/node_modules/
+frontend/dist/
 
 # Local datasets & copyrighted/bulk test predictions (keep live_inference_test.json tracked)
 data/

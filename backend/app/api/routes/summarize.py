@@ -1,15 +1,15 @@
-"""Summarization endpoint."""
+"""Summarization and token-counting API routes."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
 
-from backend.app.schemas.request import SummarizeRequest
-from backend.app.schemas.response import SummarizeResponse
+from backend.app.schemas.request import SummarizeRequest, TokenizeRequest
+from backend.app.schemas.response import SummarizeResponse, TokenizeResponse
 from backend.app.services.model_loader import ModelManager, get_model_manager
 from backend.app.services.summarization_service import SummarizationService
 
-router = APIRouter(tags=["Summarization"])
+router = APIRouter(prefix="/api", tags=["Summarization"])
 
 
 def get_summarization_service(
@@ -29,3 +29,16 @@ def summarize_text(
     service: SummarizationService = Depends(get_summarization_service),
 ) -> SummarizeResponse:
     return service.summarize(payload)
+
+
+@router.post(
+    "/tokenize",
+    response_model=TokenizeResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Count exact input tokens using the winning model's tokenizer",
+)
+def count_tokens(
+    payload: TokenizeRequest,
+    service: SummarizationService = Depends(get_summarization_service),
+) -> TokenizeResponse:
+    return service.tokenize(payload)

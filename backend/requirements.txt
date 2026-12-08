@@ -2,7 +2,9 @@ fastapi>=0.115.0,<1.0.0
 uvicorn[standard]>=0.30.0,<1.0.0
 pydantic>=2.7.0,<3.0.0
 pydantic-settings>=2.3.0,<3.0.0
-torch>=2.0.0
-sentencepiece>=0.1.99
+torch>=2.2.0
+transformers>=4.44.0
+sentencepiece>=0.2.0
+safetensors>=0.4.3
+protobuf>=5.29.0
 numpy>=1.26.0,<3.0.0
-

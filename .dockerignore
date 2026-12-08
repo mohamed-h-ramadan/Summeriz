@@ -46,6 +46,9 @@ outputs/checkpoints/
 outputs/models/
 outputs/predictions/
 outputs/figures/
+artifacts/best_model/
+frontend/node_modules/
+frontend/dist/
 
 # Local datasets
 data/

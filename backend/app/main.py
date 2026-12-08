@@ -1,4 +1,4 @@
-"""Main FastAPI application entry point for Summeriz."""
+"""Main FastAPI application entry point for Summeriz 2.0."""
 
 from __future__ import annotations
 
@@ -12,39 +12,33 @@ from fastapi.staticfiles import StaticFiles
 from backend.app import __version__
 from backend.app.api.routes.health import router as health_router
 from backend.app.api.routes.summarize import router as summarize_router
-from backend.app.core.config import Settings, get_settings
-from backend.app.core.exceptions import SummerizError, register_exception_handlers
-from backend.app.core.logging import logger, setup_logging
+from backend.app.core.config import MODEL_DISPLAY_NAME, Settings, get_settings
+from backend.app.core.exceptions import register_exception_handlers
+from backend.app.core.logging import setup_logging
+from backend.app.schemas.response import ApiRootResponse
 from backend.app.services.model_loader import get_model_manager
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Initialize configs and SentencePiece tokenizers on startup."""
+    """Load the winning mBART-large-50 checkpoint once during application startup."""
     settings = get_settings()
     setup_logging(settings.log_level)
     manager = get_model_manager()
-    try:
-        manager.initialize()
-    except SummerizError as exc:
-        logger.warning(
-            "Startup completed in degraded mode (%s): %s",
-            exc.code,
-            exc.message,
-        )
+    manager.initialize()
     yield
 
 
 def create_app(custom_settings: Settings | None = None) -> FastAPI:
-    """Application factory supporting both production runtime and isolated tests."""
+    """Application factory supporting production runtime and isolated tests."""
     settings = custom_settings or get_settings()
 
     app = FastAPI(
         title=f"{settings.app_name} API",
         description=(
-            "Multilingual abstractive text summarization platform powered by custom-trained "
-            "BiLSTM + Bahdanau Attention Seq2Seq models for English, Modern Standard Arabic, "
-            "and Egyptian Arabic."
+            "Multilingual abstractive text summarization API powered by the fine-tuned "
+            "facebook/mbart-large-50 Seq2Seq Transformer supporting English, Modern Standard "
+            "Arabic (MSA), and Egyptian Arabic."
         ),
         version=__version__,
         lifespan=lifespan,
@@ -62,13 +56,27 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
 
-    app.include_router(health_router, prefix="/api")
-    app.include_router(summarize_router, prefix="/api")
+    @app.get("/", response_model=ApiRootResponse, tags=["System & Models"], summary="API root overview")
+    def api_root() -> ApiRootResponse:
+        manager = get_model_manager()
+        return ApiRootResponse(
+            name=f"{settings.app_name} API",
+            version=__version__,
+            status="healthy" if manager.model_loaded else "degraded",
+            model=MODEL_DISPLAY_NAME,
+            docs_url="/docs",
+            health_url="/health",
+            model_info_url="/api/model-info",
+            summarize_url="/api/summarize",
+        )
 
-    if settings.serve_frontend and (settings.frontend_dir / "index.html").is_file():
+    app.include_router(health_router)
+    app.include_router(summarize_router)
+
+    if settings.serve_frontend and (settings.frontend_dist_dir / "index.html").is_file():
         app.mount(
-            "/",
-            StaticFiles(directory=str(settings.frontend_dir), html=True),
+            "/app",
+            StaticFiles(directory=str(settings.frontend_dist_dir), html=True),
             name="frontend",
         )
 

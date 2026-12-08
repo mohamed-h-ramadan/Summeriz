@@ -42,6 +42,25 @@ class InputValidationError(SummerizError):
         )
 
 
+class InputTooLongError(InputValidationError):
+    """Raised when input exceeds single-pass or chunked token limits."""
+
+    def __init__(self, message: str, details: Optional[Dict[str, Any]] = None) -> None:
+        super().__init__(message=message, code="INPUT_TOO_LONG", details=details)
+
+
+class ModelUnavailableError(SummerizError):
+    """Raised when the winning model checkpoint is not loaded."""
+
+    def __init__(self, message: str, details: Optional[Dict[str, Any]] = None) -> None:
+        super().__init__(
+            message=message,
+            code="MODEL_NOT_LOADED",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            details=details,
+        )
+
+
 class ArtifactMissingError(SummerizError):
     """Raised when a required model checkpoint, tokenizer, or config file is missing."""
 

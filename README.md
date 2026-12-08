@@ -1,389 +1,175 @@
-# Summeriz — Multilingual Seq2Seq Text Summarization Platform
+# Summeriz 2.0 — Multilingual Abstractive Text Summarization Platform
 
-**Summeriz** is a full-stack abstractive text summarization web application powered by custom-trained sequence-to-sequence (**2-Layer BiLSTM + Bahdanau Additive Attention**) neural models supporting **English**, **Modern Standard Arabic (العربية الفصحى)**, and **Egyptian Arabic (اللهجة المصرية)**.
+**Summeriz 2.0** is a full-stack, research-grade multilingual abstractive text summarization software product powered by a fine-tuned **`facebook/mbart-large-50` (`610.9M` parameters)** Encoder–Decoder Sequence-to-Sequence Transformer supporting **English**, **Modern Standard Arabic (MSA)**, and **Egyptian Arabic (Colloquial)**.
 
-Built as Phase 2 of a multilingual NLP research project, Summeriz integrates the trained PyTorch checkpoints and SentencePiece subword tokenizers into a modular **FastAPI** backend and a responsive, RTL-aware **HTML5 / CSS3 / Vanilla JavaScript** web studio.
-
----
-
-## Main Features
-
-- **Three Dedicated Linguistic Pipelines**: Native support for **English (`<SUM_EN>`)**, **Modern Standard Arabic (`<SUM_AR>`)**, and **Egyptian Arabic (`<SUM_EG>`)**.
-- **Custom Seq2Seq Neural Inference**: Preserves the exact research architecture (`outputs/source/model_architecture.py`), vocabulary (`16,000` subwords), special token IDs, and anti-repetition decoding (`repetition_penalty=1.35`, `no_repeat_bigram=True`).
-- **First-Class Arabic & RTL Experience**: Dynamic `dir="rtl"` / `dir="ltr"` workspace adaptation, dedicated Arabic editorial typography (`IBM Plex Sans Arabic`), mixed bidi text handling (`unicode-bidi: plaintext`), and preserved Arabic orthography (no destructive hamza/taa-marbuta folding).
-- **Controlled Memory & Device Management**: Thread-safe **LRU checkpoint cache** (`MAX_CACHED_MODELS`), safe CUDA kernel probing with automatic CPU fallback, `map_location` portability, and `torch.inference_mode()` execution.
-- **Strict Validation (No Silent Truncation)**: Rejects empty, unsupported, or oversized inputs with structured `HTTP 422` diagnostics instead of silently truncating text, while offering an opt-in truncation mode that surfaces explicit warnings.
-- **Dual Deployment Flexibility**: Serve both frontend and API from a single FastAPI container locally or in the cloud, **or** deploy `frontend/` statically to **GitHub Pages** with a custom domain pointing at a remote FastAPI origin.
+- **GitHub Repository:** https://github.com/mohamed-h-ramadan/Summeriz
+- **Execution Mode:** Local & Docker Compose (`http://localhost:8080` frontend · `http://localhost:8000` FastAPI API & `/docs`)
 
 ---
 
-## Supported Languages & Sequence Configuration
+## 1. Project Overview & Motivation
 
-All language tokens, special token IDs (`PAD=0`, `UNK=1`, `BOS=2`, `EOS=3`), tokenizer models, and sequence limits are read directly from `outputs/configs/preprocessing_config.json` and checkpoint metadata:
+Modern professionals, students, and researchers consume vast volumes of multilingual documents daily, yet most summarization systems focus exclusively on English or treat all Arabic dialects identically. **Summeriz 2.0** addresses this gap by delivering an end-to-end abstractive summarization system engineered for **quality, factual faithfulness, dialect preservation, zero data leakage, and reproducible deployment**.
 
-| Language ID | UI Label | Direction | Control Token | Tokenizer (`16k` Vocab) | `max_src_len` | `max_tgt_len` | Default Checkpoint |
-| :--- | :--- | :---: | :---: | :--- | :---: | :---: | :--- |
-| `english` | English | LTR | `<SUM_EN>` (ID `4`) | `outputs/tokenizers/en_spm.model` | `400` | `64` | `outputs/models/english/attention_best.pt` |
-| `arabic` | العربية الفصحى | RTL | `<SUM_AR>` (ID `4`) | `outputs/tokenizers/ar_spm.model` | `400` | `64` | `outputs/models/arabic/attention_best.pt` |
-| `egyptian` | اللهجة المصرية | RTL | `<SUM_EG>` (ID `5`) | `outputs/tokenizers/ar_spm.model` | `128` | `48` | `outputs/models/egyptian/attention_best.pt` |
+## 2. Problem Statement & Objectives
 
----
-
-## Model Architecture & Benchmark Distinction
-
-### Custom-Trained Production Models (`Seq2SeqSummarizer`)
-
-Defined in `outputs/source/model_architecture.py` and instantiated from `outputs/configs/model_config.json`:
-
-- **Encoder (`BiLSTMEncoder`)**: `16,000 × 256` token embedding (`padding_idx=0`) → 2-layer bidirectional LSTM (`hidden_dim=512` per direction, `1,024` concatenated) over packed variable-length sequences → learned linear `tanh` state bridges (`1024 → 512`) initializing decoder hidden and cell states `(h_0, c_0)`.
-- **Bahdanau Additive Attention (`BahdanauAttention`)**: Computes alignment energy $e_{i,t} = v_a^\top \tanh(W_h h_t + W_s s_{i-1})$ (`attn_dim=256`, `bias=False`), masks `<PAD>` positions, and produces a `1,024`-dim context vector per decoding step.
-- **Decoder (`LSTMDecoder`)**:
-  - **Primary Production Variant (`attention` — 53.55M params, ~204.3 MB)**: Concatenates `[embedding; context]` (`1,280`-dim) into a 2-layer unidirectional LSTM (`512`-dim) and projects `[lstm_out; context; embedding]` (`1,792 → 16,000`) to vocabulary logits.
-  - **Optional Experimental Variant (`baseline` — 34.68M params, ~132.3 MB)**: 2-layer LSTM decoder conditioned solely on the bridged encoder final state without attention.
-  - **Optional Arabic Experimental Checkpoint (`attention_v2`)**: Additional MSA attention checkpoint (`max_src_len=200`) automatically exposed when present on disk.
-
-### Distinction from Pretrained `mT5_multilingual_XLSum` Benchmark
-
-During Phase 1 research evaluation (`outputs/metrics/evaluation_results.json`), **`csebuetnlp/mT5_multilingual_XLSum`** (582.4M parameters, ~1.18 GB) was evaluated **strictly as an offline pretrained upper-bound benchmark** alongside the custom from-scratch Seq2Seq models:
-
-| Language | Custom Baseline (BERTScore F1) | Custom BiLSTM + Bahdanau Attention (BERTScore F1) | Offline Benchmark: mT5-XLSum (BERTScore F1) |
-| :--- | :---: | :---: | :---: |
-| **English** | 59.23 | **60.71** | 78.49 *(offline benchmark only)* |
-| **Arabic (MSA)** | 57.43 | **61.26** | 76.30 *(offline benchmark only)* |
-| **Egyptian Arabic** | 56.49 | **61.48** | 71.66 *(offline benchmark only)* |
-
-> **Important**: Summeriz runs **100% on the custom-trained PyTorch Seq2Seq checkpoints**. Pretrained `mT5` weights and `transformers` are **never** loaded by the production backend.
+- **Problem:** Long-form documents across English, MSA Arabic, and colloquial Egyptian Arabic are time-consuming to read, and naive multilingual models frequently suffer from dialect confusion (flattening Egyptian Arabic into MSA), silent truncation, repetition loops, and train–test leakage.
+- **Objectives:**
+  1. Build a leakage-free multilingual corpus covering English, MSA, and Egyptian Arabic.
+  2. Fine-tune and compare Encoder–Decoder Seq2Seq Transformer configurations with systematic **overfitting** and **underfitting** monitoring.
+  3. Evaluate each language independently on an untouched test set.
+  4. Deliver a production-ready FastAPI + React/TypeScript/Tailwind + Docker software product.
 
 ---
 
-## System Architecture
+## 3. Main Features
+
+- **Three Dedicated Linguistic Modes + Auto-Detection:** English (`[EN]`), Modern Standard Arabic (`[MSA]`), and Egyptian Arabic (`[EGY]`) with automatic LTR/RTL UI adaptation.
+- **Fine-Tuned `mBART-large-50` Seq2Seq Model:** Winning checkpoint `exp2_l4_scaled_22k_lr25e5_d015` trained on Google Colab NVIDIA L4 GPU (`BF16`).
+- **Strict Non-Truncating Token Limits:** Separate, transparent limits (**`512` max input tokens** vs **`96` max summary tokens**), live token counting via `POST /api/tokenize`, and opt-in 2-stage overlapping hierarchical chunking up to **`2,048` tokens**.
+- **Modern AI SaaS Interface:** React 18 + TypeScript + Vite + Tailwind CSS + Lucide Icons with persistent Light/Dark mode (`prefers-color-scheme` aware) and full Desktop/Tablet/Mobile responsiveness.
+- **Containerized & CI Ready:** Multi-stage Nginx frontend + non-root FastAPI backend with read-only model volume (`./artifacts:/app/artifacts:ro`) and GitHub Actions CI.
+
+---
+
+## 4. System Architecture & Technology Stack
 
 ```mermaid
 flowchart LR
-    subgraph Browser["Summeriz Web Client (frontend/)"]
-        UI["Responsive LTR/RTL Studio\nindex.html · styles.css · app.js"]
-    end
-
-    subgraph FastAPI["FastAPI Application (backend/app/)"]
-        API["REST Endpoints\nGET /api/health\nGET /api/models\nPOST /api/summarize"]
-        Val["Pydantic v2 Schemas\n& Token Length Guard"]
-        Svc["SummarizationService\nGreedy + Repetition Penalty (1.35)\n+ No-Repeat Bigram"]
-        Txt["Text Processor\nNFC + HTML Strip + SPM"]
-        Mgr["ModelManager\nThread-Safe LRU Cache\nAuto CPU/CUDA Probe"]
-    end
-
-    subgraph ResearchArtifacts["Research Artifacts (outputs/)"]
-        Src["source/model_architecture.py"]
-        Cfg["configs/\npreprocessing_config.json\nmodel_config.json"]
-        SPM["tokenizers/\nen_spm.model · ar_spm.model"]
-        PT["models/{english,arabic,egyptian}/\nattention_best.pt · baseline_best.pt"]
-    end
-
-    UI <-->|"HTTP JSON (Same-Origin or CORS)"| API
-    API --> Val --> Svc
-    Svc --> Txt --> SPM
-    Svc --> Mgr
-    Mgr --> Src
-    Mgr --> Cfg
-    Mgr --> PT
+    Browser["React + TypeScript + Tailwind UI\n(Nginx :8080 / Vite :5173)"] -->|"HTTP JSON\n/health · /api/model-info\n/api/tokenize · /api/summarize"| API["FastAPI + Uvicorn Backend\nPydantic v2 · CORS · Non-Root (:8000)"]
+    API -->|"Singleton Lifecycle\ntorch.inference_mode()"| Model["Winning Seq2Seq Checkpoint\nfacebook/mbart-large-50\nexp2_l4_scaled_22k_lr25e5_d015"]
+    Model -->|"Read-Only Volume\n./artifacts:/app/artifacts:ro"| Vol["Persistent Model Artifacts"]
 ```
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS 3, Lucide Icons, Vitest + React Testing Library |
+| **Backend** | Python 3.12, FastAPI, Uvicorn, Pydantic v2, PyTorch, Hugging Face Transformers, SentencePiece |
+| **Infrastructure** | Docker, Docker Compose, Nginx 1.27 Alpine, GitHub Actions CI |
+| **ML Training** | Google Colab NVIDIA L4 GPU (`22.03 GB VRAM`, native `BF16`), Jupyter (`notebook/notebook.ipynb`) |
+
+See [docs/architecture/SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md) for full architectural details.
 
 ---
 
-## Repository Structure
+## 5. Datasets, Preprocessing & Zero-Leakage Audit
 
-```text
-Project/
-├── backend/
-│   ├── app/
-│   │   ├── main.py                       # FastAPI app factory, lifespan, CORS & static mount
-│   │   ├── api/routes/
-│   │   │   ├── health.py                 # GET /api/health & GET /api/models
-│   │   │   └── summarize.py              # POST /api/summarize
-│   │   ├── core/
-│   │   │   ├── config.py                 # Environment settings & path resolution
-│   │   │   ├── exceptions.py             # Structured JSON error responses
-│   │   │   └── logging.py                # Privacy-safe operational logging
-│   │   ├── schemas/
-│   │   │   ├── request.py                # SummarizeRequest validation
-│   │   │   └── response.py               # SummarizeResponse, HealthResponse, ModelsResponse
-│   │   ├── services/
-│   │   │   ├── model_loader.py           # Device probe, SPM cache & LRU checkpoint loader
-│   │   │   └── summarization_service.py  # Stepwise decoding with anti-repetition controls
-│   │   └── utils/
-│   │       └── text_processing.py        # NFC, HTML strip & zero-width cleanup
-│   └── requirements.txt                  # Production backend dependencies
-├── frontend/
-│   ├── index.html                        # Summeriz responsive web studio
-│   ├── css/styles.css                    # Design system, dark/light themes & RTL typography
-│   ├── js/config.js                      # Configurable API_BASE_URL for split hosting
-│   ├── js/app.js                         # UI state, counters, RTL switching & API client
-│   └── assets/logo.svg                   # Summeriz brand mark
-├── outputs/
-│   ├── configs/                          # Tracked model & preprocessing JSON configs
-│   ├── source/model_architecture.py      # Original exported Seq2Seq PyTorch module
-│   ├── tokenizers/                       # Tracked SentencePiece models (en_spm, ar_spm)
-│   ├── models/                           # Local .pt checkpoints (gitignored due to >100 MB size)
-│   ├── metrics/                          # Research evaluation metrics & attention samples
-│   └── predictions/                      # Golden live_inference_test.json & test predictions
-├── scripts/
-│   └── download_models.py                # Verify, extract, or download .pt checkpoints
-├── tests/
-│   ├── conftest.py                       # Separates @pytest.mark.unit vs @pytest.mark.integration
-│   ├── test_api_lightweight.py           # Fast endpoint, validation & schema contract tests
-│   ├── test_preprocessing.py             # Normalization, Arabic preservation & SPM tests
-│   └── test_inference_integration.py     # Real checkpoint loading, LRU eviction & 3-lang inference
-├── .github/workflows/
-│   ├── ci.yml                            # Runs lightweight unit tests on push/PR
-│   └── deploy-pages.yml                  # Optional GitHub Pages static deployment workflow
-├── Dockerfile                            # Container build for HF Spaces / Railway / Render / VPS
-├── .env.example                          # Documented environment variable template
-├── .gitignore                            # Excludes .venv, .env, *.pt, and *.zip
-├── pytest.ini                            # Pytest marker & test discovery configuration
-├── requirements.txt                      # Root pointer to backend/requirements.txt
-└── requirements-dev.txt                  # Backend + pytest & httpx
-```
+| Language | Dataset | License | Clean Train | Clean Val | Untouched Test | Splitting Strategy |
+| :--- | :--- | :--- | :---: | :---: | :---: | :--- |
+| **English** | `csebuetnlp/xlsum` (`english`) | `cc-by-nc-sa-4.0` | `306,271` | `11,533` | `11,535` | Official BBC splits + cross-split dedup |
+| **MSA Arabic** | `csebuetnlp/xlsum` (`arabic`) | `cc-by-nc-sa-4.0` | `37,228` | `4,678` | `4,689` | Official BBC splits + cross-split dedup |
+| **Egyptian Arabic** | `Omar-youssef/Egyptian-text-summarization` | `apache-2.0` | `2,949` | `370` | `370` | **Group-Aware (`GroupShuffleSplit`)** on `738` `source_topics` |
+
+- **Rejected / Excluded Candidates:** `LANS` (not publicly downloadable; requires author email request for 32 GB XML), `MINERVA-TEAM/minerva-ar-en-summarization-v2` (unspecified license, 541 rows of code-switched CS lecture transcripts), `FahdSeddik/AGS-Corpus` (GPT-3.5 Turbo synthetic summaries — excluded from evaluation).
+- **Conservative Arabic Preprocessing:** Unicode NFC normalization + removal of zero-width characters, Tatweel (`ـ`), and inconsistent web diacritics while **preserving Hamza (`أ/إ/آ`), Taa Marbuta (`ة`), punctuation, and authentic Egyptian dialect**.
+- **Data Leakage Prevention:** Two-stage 5-gram + TF-IDF cosine deduplication removed **360 hidden near-duplicate leaks** (`178` English, `182` MSA) across official XL-Sum splits. Final verification confirmed **`0` hash overlap**, **`0` topic group overlap**, **`0` near-duplicates (`>= 0.85`)**, and **`0` synthetic rows in validation/test**.
+
+![EDA Length Distributions](evaluation/reports/length_distributions.png)
 
 ---
 
-## Installation & Local Setup
+## 6. Seq2Seq Architecture, L4 Training & Experiment Comparison
 
-### 1. Create and Activate a Virtual Environment
+### Model Selection Evidence (`mBART-large-50` vs `mT5`)
+On our validation corpus, `facebook/mbart-large-50` achieved **29% better token efficiency on MSA** (`1.71` vs `2.21` tok/word) and **21% better efficiency on Egyptian Arabic** (`1.90` vs `2.29` tok/word) with `0.0% <unk>`, plus Denoising Autoencoder pretraining ideally aligned with abstractive summarization.
 
-**Windows (PowerShell):**
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-```
+### Training Environment
+- **Hardware:** Google Colab **NVIDIA L4 GPU (`22.03 GB VRAM`)**, `CUDA 13.0`, `PyTorch 2.14.1+cu130`, `52.96 GB` RAM.
+- **Precision & Optimization:** Native **`BF16` (`torch.bfloat16`)**, Gradient Checkpointing, `AdamW` with decoupled weight decay (`bias`/LayerNorm excluded), Linear Warmup (`10%`) + Cosine LR Decay, Label Smoothing (`0.05`), Gradient Clipping (`1.0`), Effective Batch Size = `16` (`batch_size=4 × grad_accum=4`).
 
-**Linux / macOS:**
+### Controlled Experiment Comparison (Validation)
+
+| Experiment | Train Mix | Hyperparameters | Best Epoch | Mean Val Loss | EN RL | MSA RL | EG RL | Mean Val ROUGE-L |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `exp1_l4_baseline_12k_lr3e5` | `4.5k EN / 4.5k MSA / 2.95k EG` (`11,949`) | `lr=3e-5, d=0.10, wd=0.02, ls=0.05` | `3` | `2.0509` | `23.78` | `23.70` | `37.02` | `28.17` |
+| **`exp2_l4_scaled_22k_lr25e5_d015` (Winner)** | `8k EN / 8k MSA / 2.95k×2 EG` (`21,898`) | `lr=2.5e-5, d=0.15, wd=0.03, ls=0.05` | **`3`** | **`1.9915`** | **`25.36`** | **`25.64`** | `34.93` | **`28.64`** |
+
+---
+
+## 7. Independent Unseen Test Set Evaluation Results
+
+Evaluated on **970 strictly unseen test samples** (`exp2_l4_scaled_22k_lr25e5_d015/best_model`, Beam Search `num_beams=4`, `no_repeat_ngram_size=3`, `repetition_penalty=1.15`):
+
+| Language | Test Samples | ROUGE-1 | ROUGE-2 | ROUGE-L | 3-Gram Repetition | Novel Words (Abstractive) | Compression Ratio |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **English** | `300` | **`34.02`** | **`12.45`** | **`26.95`** | **`0.0%`** | `16.7%` | `0.059` |
+| **MSA Arabic** | `300` | **`27.27`** | **`11.73`** | **`23.54`** | **`0.0%`** | `24.1%` | `0.064` |
+| **Egyptian Arabic** | `370` *(full)* | **`35.11`** | **`15.46`** | **`31.28`** | **`0.0%`** | `20.8%` | `0.417` |
+
+*Note: BERTScore was not computed during the L4 notebook run and is therefore not fabricated.*
+
+![Summeriz 2.0 Academic Charts](evaluation/reports/summeriz_2_0_academic_charts.png)
+
+### Sequence Limits & Model Limitations
+- **Maximum Single-Pass Input Length:** **`512` tokens** (encoder training & inference limit).
+- **Maximum Summary Generation Length:** **`96` tokens** (decoder `max_new_tokens`, distinct from input limit).
+- **Long-Text Chunking:** Opt-in 2-stage overlapping hierarchical chunking up to **`2,048` tokens** (never silently truncates).
+- **Known Limitations:** Egyptian training passages are shorter (median 47 words) than English/MSA news; occasional minor factual/temporal drift may occur on complex multi-entity documents.
+
+---
+
+## 8. Application Screenshots (Real Captures)
+
+| Desktop Light Mode | Desktop Dark Mode | Mobile (`390×844`) |
+| :---: | :---: | :---: |
+| ![Desktop Light](docs/screenshots/desktop_1920x1080.png) | ![Desktop Dark](docs/screenshots/desktop_dark_mode.png) | ![Mobile](docs/screenshots/mobile_390x844.png) |
+
+---
+
+## 9. Model Artifact Retrieval, Local Setup & Docker
+
+### 9.1 Retrieve Winning Model Artifacts from Google Drive
+1. Download `/content/drive/MyDrive/Summeriz_2_0/experiments/exp2_l4_scaled_22k_lr25e5_d015/best_model` into `artifacts/best_model/`.
+2. Confirm the checkpoint directory contains `artifacts/best_model/model.safetensors` (`2.28 GiB`, 516 tensors), `config.json`, `generation_config.json`, `tokenizer.json`, and `tokenizer_config.json`.
+3. See [artifacts/README.md](artifacts/README.md) for the exact required file checklist and Docker volume details.
+
+### 9.2 Environment Configuration
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
+cp .env.example .env
 ```
 
-### 2. Install Dependencies
-
-- **CPU-only or legacy GPUs (faster ~130 MB PyTorch wheel):**
-  ```bash
-  pip install torch --index-url https://download.pytorch.org/whl/cpu
-  pip install -r requirements-dev.txt
-  ```
-- **CUDA-capable NVIDIA GPUs (Compute Capability ≥ 6.0):**
-  ```bash
-  pip install -r requirements-dev.txt
-  ```
-
----
-
-## Model Artifact Setup
-
-GitHub enforces a strict **100 MB per-file limit**, whereas `attention_best.pt` is **204.3 MB** and `baseline_best.pt` is **132.3 MB**. Accordingly, `.pt` checkpoints and `.zip` archives are excluded via `.gitignore`, while lightweight configs (`outputs/configs/`), tokenizers (`outputs/tokenizers/`), and `outputs/source/model_architecture.py` (< 1 MB total) remain tracked in Git.
-
-Install or verify the model checkpoints using `scripts/download_models.py`:
-
+### 9.3 Run Locally (Backend + Frontend)
 ```bash
-# Option A: Extract from local research archive bundle
-python scripts/download_models.py --from-zip multilingual_seq2seq_artifacts.zip
+# Backend (FastAPI on :8000)
+pip install -r backend/requirements.txt
+uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
 
-# Option B: Fetch from Hugging Face Hub or GitHub Releases base URL
-python scripts/download_models.py --base-url https://huggingface.co/<your-username>/<your-model-repo>/resolve/main
+# Frontend (React + Vite on :5173)
+cd frontend && npm install && npm run dev
+```
 
-# Verify all required static files and primary checkpoints exist
-python scripts/download_models.py --check
+### 9.4 Docker & Docker Compose
+```bash
+docker compose up --build     # Build & start frontend (:8080) + backend (:8000)
+docker compose up -d          # Run detached
+docker compose logs -f        # Inspect logs
+docker compose down           # Stop containers (preserves ./artifacts volume)
 ```
 
 ---
 
-## Environment Configuration
+## 10. API Documentation
 
-Copy `.env.example` to `.env` to customize paths, caching, or CORS origins:
+Interactive Swagger UI is available at `/docs` when the backend is running.
 
-```bash
-cp .env.example .env   # PowerShell: Copy-Item .env.example .env
-```
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `DEVICE` | `auto` | `auto` (probes CUDA kernel & falls back to CPU), `cpu`, or `cuda` |
-| `MAX_CACHED_MODELS` | `3` | Max `.pt` checkpoints kept in RAM/VRAM simultaneously (LRU eviction) |
-| `PRELOAD_DEFAULT_MODELS` | `false` | Preload all 3 attention models on startup (`false` = lazy load on first request) |
-| `DEFAULT_REPETITION_PENALTY` | `1.35` | Default token repetition penalty |
-| `DEFAULT_NO_REPEAT_BIGRAM` | `true` | Default 2-gram repetition blocking |
-| `MAX_INPUT_CHARS` | `12000` | Maximum raw input character count accepted by API |
-| `SERVE_FRONTEND` | `true` | Mounts `./frontend` at `/` directly on FastAPI |
-| `CORS_ORIGINS` | `http://localhost:8000,...` | Comma-separated allowed origins when frontend is hosted separately |
+- `GET /` — API overview & endpoints.
+- `GET /health` & `GET /api/health` — Readiness, model/tokenizer status, device info.
+- `GET /api/model-info` — Winning checkpoint metadata, separate `512`/`96` token limits, and verified L4 metrics.
+- `POST /api/tokenize` — Exact input token count & auto-detected language.
+- `POST /api/summarize` — Abstractive summarization returning `{ success, summary, language, detected_language, input_tokens, summary_tokens, compression_ratio, chunks_used, processing_time_ms, model }`.
 
 ---
 
-## Running the Application Locally
+## 11. Software Testing & Local Verification
 
-### Unified Mode (Recommended for Local Development)
-
-FastAPI serves both the REST API (`/api/*`) and the Summeriz frontend (`/`):
-
-```bash
-uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-- **Web Application**: `http://127.0.0.1:8000`
-- **Interactive Swagger API Docs**: `http://127.0.0.1:8000/docs`
-
-### Split Frontend / Backend Mode (Simulating GitHub Pages Locally)
-
-1. Start the backend on port `8000` (ensure `http://localhost:5500` is in `CORS_ORIGINS`).
-2. Set `API_BASE_URL: "http://127.0.0.1:8000"` in `frontend/js/config.js`.
-3. Serve `frontend/` on a separate static port:
-   ```bash
-   python -m http.server 5500 --directory frontend
-   ```
+- **Backend Tests (`pytest backend/tests/test_summeriz_v2_api.py -v`):** `9/9 passed` (unit, API, CORS, negative, and `model.safetensors` filename regression).
+- **Frontend Tests (`cd frontend && npm test`):** `4/4 passed` (Vitest + React Testing Library); `tsc && vite build` passed.
+- **Docker Compose End-to-End:** Verified live 3-language inference (English, MSA, Egyptian Arabic) and container restart persistence via `http://localhost:8080`.
+- **Full QA Report:** [docs/testing/TEST_REPORT.md](docs/testing/TEST_REPORT.md).
 
 ---
 
-## API Documentation Examples
+## 12. Presentation & Future Improvements
 
-### 1. `GET /api/health`
-
-```bash
-curl http://127.0.0.1:8000/api/health
-```
-
-```json
-{
-  "status": "healthy",
-  "app_name": "Summeriz",
-  "version": "1.0.0",
-  "available_languages": ["english", "arabic", "egyptian"],
-  "model_loading_status": {
-    "ready": true,
-    "tokenizers_loaded": ["ar_spm.model", "en_spm.model"],
-    "cached_models": ["english/attention"],
-    "max_cached_models": 3,
-    "available_checkpoints": {
-      "english": ["attention", "baseline"],
-      "arabic": ["attention", "baseline", "attention_v2"],
-      "egyptian": ["attention", "baseline"]
-    },
-    "missing_primary_checkpoints": []
-  },
-  "device": {
-    "configured_device": "auto",
-    "active_device": "cpu",
-    "cuda_available": false,
-    "device_name": "CPU",
-    "fallback_reason": "CUDA unavailable in current PyTorch runtime; using CPU."
-  }
-}
-```
-
-### 2. `GET /api/models`
-
-```bash
-curl http://127.0.0.1:8000/api/models
-```
-
-Returns per-language sequence limits (`400/64` for English and MSA, `128/48` for Egyptian), language control tokens, available variants (`attention`, `baseline`, `attention_v2`), architecture configuration, and benchmark notes.
-
-### 3. `POST /api/summarize`
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/summarize \
-  -H "Content-Type: application/json" \
-  -d '{
-    "text": "Renewable energy investment reached a record high this year as governments and private companies accelerated the shift away from fossil fuels. Solar and wind projects accounted for more than seventy percent of newly added electricity capacity worldwide, driven by falling battery storage costs and stricter carbon emission targets across Europe and Asia.",
-    "language": "english",
-    "repetition_penalty": 1.35,
-    "no_repeat_bigram": true
-  }'
-```
-
-```json
-{
-  "success": true,
-  "language": "english",
-  "original_text": "Renewable energy investment reached a record high this year...",
-  "summary": "The Scottish government has announced it will invest its first to the in a new of.",
-  "processing_time_ms": 283.03,
-  "model": "BiLSTM + Bahdanau Attention",
-  "variant": "attention",
-  "input_tokens": 62,
-  "summary_tokens": 18,
-  "max_src_len": 400,
-  "truncated": false,
-  "warning": null
-}
-```
-
----
-
-## Testing
-
-Tests are separated via `pytest` markers so lightweight CI checks run in under 1 second without requiring ~1.15 GB of `.pt` checkpoints, while full integration tests execute real tokenization and neural decoding across all three languages:
-
-```bash
-# Run lightweight unit, preprocessing, tokenizer & API validation tests (~0.5s, no .pt needed)
-pytest -m unit
-
-# Run real checkpoint loading, LRU cache eviction & 3-language live inference tests
-pytest -m integration
-
-# Run the entire test suite (26 tests)
-pytest
-```
-
----
-
-## Deployment & Custom Domain Guide
-
-### Architectural Constraint: GitHub Pages Is Static-Only
-
-**GitHub Pages** serves static HTML/CSS/JS assets and **cannot execute Python, PyTorch, or FastAPI**. To deploy Summeriz publicly with a custom domain (e.g., `yourdomain.com` or `summeriz.yourdomain.com`), choose one of two architectures:
-
-### Recommended Free-Tier Approach: Split Frontend + Backend
-
-1. **Host Model Weights on Hugging Face Hub**:
-   - Create a public model repository on Hugging Face (free storage for multi-hundred-MB `.pt` files) preserving paths `outputs/models/{english,arabic,egyptian}/attention_best.pt`.
-2. **Deploy FastAPI Backend to Hugging Face Spaces (Docker SDK)**:
-   - *Why Hugging Face Spaces over Render/Fly free tiers?* Each `attention_best.pt` checkpoint requires ~215 MB of RAM plus PyTorch runtime overhead (~700 MB–1.2 GB). Render's 512 MB free tier will terminate with Out-Of-Memory (OOM), whereas **Hugging Face Spaces Free CPU Basic provides 2 vCPU and 16 GB RAM**.
-   - Create a new Docker Space using the included `Dockerfile`.
-   - Set Space variables:
-     - `MODEL_ARTIFACTS_BASE_URL=https://huggingface.co/<user>/<model-repo>/resolve/main`
-     - `SERVE_FRONTEND=false` (or `true` if also previewing directly on the Space URL)
-     - `CORS_ORIGINS=https://yourdomain.com,https://summeriz.yourdomain.com`
-3. **Deploy Frontend to GitHub Pages**:
-   - In your GitHub repository **Settings → Secrets and variables → Actions → Variables**, set:
-     - `SUMMERIZ_API_BASE_URL`: your backend URL (e.g., `https://api.yourdomain.com` or `https://<user>-<space>.hf.space`)
-     - `SUMMERIZ_CUSTOM_DOMAIN`: e.g., `summeriz.yourdomain.com`
-   - Enable **Settings → Pages → Source: GitHub Actions** and trigger `.github/workflows/deploy-pages.yml`.
-
-### Alternative: Unified Container Deployment
-
-Deploy the included `Dockerfile` with `SERVE_FRONTEND=true` to a single host (Railway, Render Standard ≥ 2 GB RAM, Cloud Run, or a VPS) so both `/` and `/api/*` share one origin and require zero cross-origin CORS rules.
-
-### Custom Domain DNS Configuration
-
-- **Subdomain on GitHub Pages (e.g., `summeriz.yourdomain.com`)**:
-  1. Add a `CNAME` record at your DNS registrar:
-     - **Host / Name**: `summeriz`
-     - **Target / Value**: `<your-github-username>.github.io`
-  2. In GitHub **Settings → Pages → Custom domain**, enter `summeriz.yourdomain.com`, wait for DNS verification, and enable **Enforce HTTPS**.
-- **Apex Domain on GitHub Pages (e.g., `yourdomain.com`)**:
-  1. Add four `A` records pointing `@` to GitHub Pages IPs (`185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`) and optionally `AAAA` records (`2606:50c0:8000::153` .. `8003::153`).
-- **Custom API Subdomain (`api.yourdomain.com`)**:
-  - If your backend provider supports custom domains (Railway, Render, Cloud Run, Cloudflare Tunnel, or Nginx reverse proxy), create a `CNAME` record for `api` pointing to the provider's target hostname and update `SUMMERIZ_API_BASE_URL=https://api.yourdomain.com` and `CORS_ORIGINS=https://summeriz.yourdomain.com`.
-
-### Free-Tier Hosting Caveats
-
-- Free container hosts (including Hugging Face Spaces CPU Basic) **sleep after periods of inactivity**. The first request after sleep incurs a container boot + checkpoint load delay (15–45 seconds), handled by the frontend's 60-second request timeout and connection indicators.
-- Free tiers share CPU cores and do not guarantee uninterrupted uptime or high concurrency.
-
----
-
-## Known Limitations
-
-1. **From-Scratch Seq2Seq Capacity**: The custom 53.5M-parameter BiLSTM + Bahdanau Attention models were trained from scratch without large-scale pretraining; out-of-distribution topics or named entities not well covered in the training splits may exhibit factual drift (hallucination) compared to 582M-parameter pretrained `mT5` models.
-2. **Sequence Length Boundaries**: Models were trained with fixed maximum source lengths (`400` subword tokens for English and MSA; `128` subword tokens for Egyptian Arabic). Longer documents must either be shortened or explicitly truncated.
-3. **Egyptian Dialect Dataset Size**: The Egyptian Arabic checkpoint was fine-tuned from the Arabic MSA weights on `2,951` training examples (`outputs/metrics/dataset_stats.json`), making it best suited to short conversational or everyday passages (~40–90 words).
-4. **Missing Original Notebook File**: Only the exported artifacts archive (`multilingual_seq2seq_artifacts.zip`) was present in the workspace; preprocessing and anti-repetition decoding were verified for 100% deterministic output parity against `outputs/predictions/live_inference_test.json`.
+- **Academic Presentation (23 Slides):** [docs/presentation/Summeriz_Project_Presentation.pptx](docs/presentation/Summeriz_Project_Presentation.pptx)
+- **Future Improvements:** Scale fine-tuning to the full XL-Sum corpus (`306k EN / 37k MSA`), curate longer human-validated Egyptian Arabic passages (`300+` words), and add NLI-based factual consistency reranking over beam candidates.
